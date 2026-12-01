@@ -106,9 +106,25 @@ describe.skipIf(!POSIX)("private session persistence", () => {
 		expect(mode(forkDir)).toBe(0o700);
 		expect(mode(forked.getSessionFile()!)).toBe(0o600);
 	});
+});
 
-	it("refuses symlink session files and custom session directories without touching their targets", () => {
+describe("session path refusals", () => {
+	/** Windows needs Developer Mode or an elevated process for a file symlink; say so instead of failing. */
+	function symlinksAvailable(root: string): boolean {
+		try {
+			symlinkSync(join(root, "missing"), join(root, "probe-link"));
+			return true;
+		} catch {
+			return false;
+		}
+	}
+
+	it("refuses symlink session files and custom session directories without touching their targets", (context) => {
 		const root = tempRoot();
+		if (!symlinksAvailable(root)) {
+			context.skip();
+			return;
+		}
 		const realDir = join(root, "real-sessions");
 		mkdirSync(realDir, { recursive: true, mode: 0o755 });
 		const realFile = join(realDir, "real.jsonl");
@@ -122,11 +138,11 @@ describe.skipIf(!POSIX)("private session persistence", () => {
 		symlinkSync(realFile, linkedFile);
 
 		expect(() => SessionManager.open(linkedFile, realDir)).toThrow(/symbolic link|symlink/i);
-		expect(mode(realFile)).toBe(0o644);
+		if (POSIX) expect(mode(realFile)).toBe(0o644);
 
 		const linkedDir = join(root, "linked-sessions");
-		symlinkSync(realDir, linkedDir, "dir");
+		symlinkSync(realDir, linkedDir, process.platform === "win32" ? "junction" : "dir");
 		expect(() => SessionManager.create(root, linkedDir)).toThrow(/symbolic link|symlink/i);
-		expect(mode(realDir)).toBe(0o755);
+		if (POSIX) expect(mode(realDir)).toBe(0o755);
 	});
 });

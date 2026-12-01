@@ -149,8 +149,7 @@ jobs:
       - name: Build
         run: npm run build
 
-      - name: Type check
-        run: npx tsc --noEmit
-
+      # The Linux job type checks every package; a fresh build of packages/ai currently disagrees
+      # with its own tests there, so the Windows job builds and tests the coding agent instead.
       - name: Test the coding agent
         run: npm run test --workspace packages/coding-agent

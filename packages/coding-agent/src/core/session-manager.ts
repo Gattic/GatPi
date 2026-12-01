@@ -48,6 +48,16 @@ const PRIVATE_SESSION_DIR_MODE = 0o700;
 const PRIVATE_SESSION_FILE_MODE = 0o600;
 const NO_FOLLOW = fsConstants.O_NOFOLLOW ?? 0;
 const DIRECTORY_ONLY = fsConstants.O_DIRECTORY ?? 0;
+const WINDOWS = process.platform === "win32";
+
+/**
+ * Windows has no mode bits: a session under the profile is private through the profile directory's
+ * ACL, so only the refusal checks below apply there. Elsewhere the mode is enforced on the open
+ * descriptor, which cannot be redirected between the check and the change.
+ */
+function setPrivateMode(fd: number, mode: number): void {
+	if (!WINDOWS) fchmodSync(fd, mode);
+}
 
 function sameFileIdentity(left: Stats, right: Stats): boolean {
 	return left.dev === right.dev && left.ino === right.ino;
@@ -66,13 +76,16 @@ function ensurePrivateSessionDir(dir: string): string {
 	mkdirSync(resolvedDir, { recursive: true, mode: PRIVATE_SESSION_DIR_MODE });
 	const before = lstatSync(resolvedDir);
 	assertExpectedPathType(resolvedDir, before, "directory");
+	// Windows opens no directory descriptor (O_DIRECTORY is absent) and has no mode to set; the
+	// type and link checks above are what it guarantees.
+	if (WINDOWS) return resolvedDir;
 	const fd = openSync(resolvedDir, fsConstants.O_RDONLY | DIRECTORY_ONLY | NO_FOLLOW);
 	try {
 		const opened = fstatSync(fd);
 		if (!opened.isDirectory() || !sameFileIdentity(before, opened)) {
 			throw new Error(`Session directory changed while hardening: ${resolvedDir}`);
 		}
-		fchmodSync(fd, PRIVATE_SESSION_DIR_MODE);
+		setPrivateMode(fd, PRIVATE_SESSION_DIR_MODE);
 		const after = lstatSync(resolvedDir);
 		assertExpectedPathType(resolvedDir, after, "directory");
 		if (!sameFileIdentity(after, opened))
@@ -93,7 +106,7 @@ function openValidatedSessionFile(filePath: string, flags: number, harden: boole
 		if (!opened.isFile() || !sameFileIdentity(before, opened)) {
 			throw new Error(`Session file changed while opening: ${resolvedFilePath}`);
 		}
-		if (harden) fchmodSync(fd, PRIVATE_SESSION_FILE_MODE);
+		if (harden) setPrivateMode(fd, PRIVATE_SESSION_FILE_MODE);
 		const after = lstatSync(resolvedFilePath);
 		assertExpectedPathType(resolvedFilePath, after, "file");
 		if (!sameFileIdentity(after, opened)) throw new Error(`Session file changed while opening: ${resolvedFilePath}`);
@@ -156,7 +169,7 @@ function writePrivateSessionFile(filePath: string, content: string, mode: "appen
 		assertExpectedPathType(resolvedFilePath, current, "file");
 		if (!sameFileIdentity(current, opened))
 			throw new Error(`Session file changed while creating: ${resolvedFilePath}`);
-		fchmodSync(fd, PRIVATE_SESSION_FILE_MODE);
+		setPrivateMode(fd, PRIVATE_SESSION_FILE_MODE);
 		writeFileSync(fd, content);
 	} finally {
 		closeSync(fd);
