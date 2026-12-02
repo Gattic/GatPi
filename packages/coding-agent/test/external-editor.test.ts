@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -21,8 +21,16 @@ async function runExternalEditor(fixtureFlag?: "--fail" | "--empty"): Promise<{
 	const testDirectory = mkdtempSync(join(tmpdir(), "pi-external-editor-test-"));
 	const capturePath = join(testDirectory, "capture.json");
 	try {
+		let editor = `${process.execPath} ${editorFixturePath}`;
+		if (process.platform === "win32") {
+			// The editor command is split on spaces, and node.exe normally lives under "C:\Program Files".
+			// A batch wrapper in the (space-free) temp directory keeps the command a single token.
+			const wrapper = join(testDirectory, "fake-editor.cmd");
+			writeFileSync(wrapper, `@"${process.execPath}" "${editorFixturePath}" %*\r\n`, "utf-8");
+			editor = wrapper;
+		}
 		const result = await editInExternalEditor({
-			command: `${process.execPath} ${editorFixturePath} ${capturePath}${fixtureFlag ? ` ${fixtureFlag}` : ""}`,
+			command: `${editor} ${capturePath}${fixtureFlag ? ` ${fixtureFlag}` : ""}`,
 			content: "original",
 		});
 		const capture = JSON.parse(readFileSync(capturePath, "utf-8")) as EditorCapture;

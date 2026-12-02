@@ -6,6 +6,7 @@ import { PassThrough } from "node:stream";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DefaultPackageManager, type ProgressEvent, type ResolvedResource } from "../src/core/package-manager.ts";
 import { SettingsManager } from "../src/core/settings-manager.ts";
+import { DIR_LINK_TYPE } from "./symlinks.ts";
 
 function normalizeForMatch(value: string): string {
 	return value.replace(/\\/g, "/");
@@ -243,14 +244,14 @@ Content`,
 
 				mkdirSync(join(agentDir), { recursive: true });
 				mkdirSync(join(tempDir, ".pi"), { recursive: true });
-				symlinkSync(sharedExtensionsDir, join(agentDir, "extensions"), "dir");
-				symlinkSync(sharedSkillsDir, join(agentDir, "skills"), "dir");
-				symlinkSync(sharedPromptsDir, join(agentDir, "prompts"), "dir");
-				symlinkSync(sharedThemesDir, join(agentDir, "themes"), "dir");
-				symlinkSync(sharedExtensionsDir, join(tempDir, ".pi", "extensions"), "dir");
-				symlinkSync(sharedSkillsDir, join(tempDir, ".pi", "skills"), "dir");
-				symlinkSync(sharedPromptsDir, join(tempDir, ".pi", "prompts"), "dir");
-				symlinkSync(sharedThemesDir, join(tempDir, ".pi", "themes"), "dir");
+				symlinkSync(sharedExtensionsDir, join(agentDir, "extensions"), DIR_LINK_TYPE);
+				symlinkSync(sharedSkillsDir, join(agentDir, "skills"), DIR_LINK_TYPE);
+				symlinkSync(sharedPromptsDir, join(agentDir, "prompts"), DIR_LINK_TYPE);
+				symlinkSync(sharedThemesDir, join(agentDir, "themes"), DIR_LINK_TYPE);
+				symlinkSync(sharedExtensionsDir, join(tempDir, ".pi", "extensions"), DIR_LINK_TYPE);
+				symlinkSync(sharedSkillsDir, join(tempDir, ".pi", "skills"), DIR_LINK_TYPE);
+				symlinkSync(sharedPromptsDir, join(tempDir, ".pi", "prompts"), DIR_LINK_TYPE);
+				symlinkSync(sharedThemesDir, join(tempDir, ".pi", "themes"), DIR_LINK_TYPE);
 
 				const result = await packageManager.resolve();
 
@@ -875,7 +876,7 @@ Content`,
 			const realAgentDir = join(tempDir, "dotfiles", "agent");
 			mkdirSync(realAgentDir, { recursive: true });
 			const linkedAgentDir = join(tempDir, "linked-agent");
-			symlinkSync(realAgentDir, linkedAgentDir, "dir");
+			symlinkSync(realAgentDir, linkedAgentDir, DIR_LINK_TYPE);
 			packageManager = new DefaultPackageManager({
 				cwd: tempDir,
 				agentDir: linkedAgentDir,
@@ -1770,8 +1771,11 @@ Content`,
 	describe("pattern filtering in top-level arrays", () => {
 		// #10765
 		it("should expand ~ in exclusion and exact patterns", async () => {
+			// os.homedir() reads USERPROFILE on Windows and HOME elsewhere.
 			const previousHome = process.env.HOME;
+			const previousUserProfile = process.env.USERPROFILE;
 			process.env.HOME = tempDir;
+			process.env.USERPROFILE = tempDir;
 
 			try {
 				const skillsDir = join(tempDir, "extra", "skills");
@@ -1795,6 +1799,11 @@ Content`,
 					delete process.env.HOME;
 				} else {
 					process.env.HOME = previousHome;
+				}
+				if (previousUserProfile === undefined) {
+					delete process.env.USERPROFILE;
+				} else {
+					process.env.USERPROFILE = previousUserProfile;
 				}
 			}
 		});

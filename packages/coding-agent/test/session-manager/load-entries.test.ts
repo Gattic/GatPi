@@ -1,3 +1,4 @@
+import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { FileEntry, SessionEntry, SessionMessageEntry } from "../../src/core/session-manager.ts";
 import { SessionManager } from "../../src/core/session-manager.ts";
@@ -96,11 +97,13 @@ describe("SessionManager.inMemory with preloaded entries", () => {
 	it("creates a header from the options when the entries carry none", () => {
 		const entries = storedEntries((source) => source.appendMessage(userMessage("hello")));
 
-		const session = SessionManager.inMemory("/project", { id: "restored-session" }, entries);
+		// The header records the resolved cwd, which is drive-qualified on Windows.
+		const cwd = resolve("/project");
+		const session = SessionManager.inMemory(cwd, { id: "restored-session" }, entries);
 
 		expect(session.getSessionId()).toBe("restored-session");
 		expect(session.getHeader()!.id).toBe("restored-session");
-		expect(session.getHeader()!.cwd).toBe("/project");
+		expect(session.getHeader()!.cwd).toBe(cwd);
 	});
 
 	it("generates a session id when the options carry none", () => {

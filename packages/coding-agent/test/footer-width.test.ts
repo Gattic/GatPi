@@ -1,3 +1,4 @@
+import { join, resolve, sep } from "node:path";
 import { visibleWidth } from "@earendil-works/pi-tui";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { AgentSession } from "../src/core/agent-session.ts";
@@ -107,13 +108,17 @@ function createFooterData(providerCount: number): ReadonlyFooterDataProvider {
 }
 
 describe("formatCwdForFooter", () => {
+	// Native paths: the footer prints the platform's own separator after the "~".
+	const home = resolve("/home/user");
+
 	it("does not abbreviate sibling paths that share the home prefix", () => {
-		expect(formatCwdForFooter("/home/user2", "/home/user")).toBe("/home/user2");
+		const sibling = resolve("/home/user2");
+		expect(formatCwdForFooter(sibling, home)).toBe(sibling);
 	});
 
 	it("abbreviates the home directory and descendants", () => {
-		expect(formatCwdForFooter("/home/user", "/home/user")).toBe("~");
-		expect(formatCwdForFooter("/home/user/project", "/home/user")).toBe("~/project");
+		expect(formatCwdForFooter(home, home)).toBe("~");
+		expect(formatCwdForFooter(join(home, "project"), home)).toBe(`~${sep}project`);
 	});
 });
 

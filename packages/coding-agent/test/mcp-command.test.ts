@@ -49,8 +49,12 @@ describe("pi mcp", () => {
 		expect(exitCode).toBe(1);
 		expect(output).toContain("fixture: connected, 1 tool (codemode, global)\n");
 		expect(output).toContain("  tools: echo");
+		// Windows launches stdio servers through cmd.exe, so a missing command surfaces as a closed
+		// connection (followed by cmd's localized "not recognized" text) instead of a spawn ENOENT.
 		expect(output).toContain(
-			"broken: failed (codemode, global)\n  pi-test-missing-mcp-server\n  spawn pi-test-missing-mcp-server ENOENT",
+			process.platform === "win32"
+				? "broken: failed (codemode, global)\n  pi-test-missing-mcp-server\n  MCP connection closed"
+				: "broken: failed (codemode, global)\n  pi-test-missing-mcp-server\n  spawn pi-test-missing-mcp-server ENOENT",
 		);
 		expect(output).toContain("parked: disabled (codemode, global)");
 		expect(output).toContain("config error: ");

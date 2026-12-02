@@ -183,6 +183,19 @@ Validation errors the model sees use pi-schema's messages, such as `- path: miss
 
 Node.js built-ins (`node:fs`, `node:path`, etc.) are also available.
 
+### Shell and child processes
+
+`@earendil-works/pi-coding-agent` exports what its own tools use to start a shell and to stop what it started:
+
+| Export | Purpose |
+|--------|---------|
+| `getShellConfig()` | The shell Pi runs commands in and its arguments: bash on POSIX, Git Bash on Windows when it is found, and the reason when it is not |
+| `getPowerShellConfig()` | The PowerShell Pi runs commands in on Windows (`pwsh.exe` before `powershell.exe`) |
+| `getShellEnv()` | The current environment with Pi's `bin` directory first on `PATH`, so a child process finds the same commands Pi's tools do |
+| `killProcessTree(pid)` | Stops a process and everything it started: a process group on POSIX, `taskkill /T` on Windows. A detached child must be tracked separately to be stopped at shutdown |
+
+An extension that starts a long-lived process should keep its pid and call `killProcessTree` when it closes the session, rather than assuming the shell will outlive Pi.
+
 ## Writing an Extension
 
 An extension exports a default factory function that receives `ExtensionAPI`. The factory can be synchronous or asynchronous:

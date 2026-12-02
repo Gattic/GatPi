@@ -33,6 +33,7 @@ import {
 	createWriteTool,
 } from "../src/index.ts";
 import * as shellModule from "../src/utils/shell.ts";
+import { DIR_LINK_TYPE } from "./symlinks.ts";
 
 const readTool = createReadTool(process.cwd());
 const writeTool = createWriteTool(process.cwd());
@@ -446,7 +447,8 @@ describe("Coding Agent Tools", () => {
 			expect(readFileSync(testFile, "utf-8")).toBe(originalContent);
 		});
 
-		it("should include EACCES for read-only files", async () => {
+		// POSIX permission bits: on Windows a read-only file fails with EPERM and an unreadable one does not exist.
+		it.skipIf(process.platform === "win32")("should include EACCES for read-only files", async () => {
 			const testFile = join(testDir, "edit-readonly.txt");
 			writeFileSync(testFile, "hello\n");
 			chmodSync(testFile, 0o444);
@@ -485,15 +487,18 @@ describe("Coding Agent Tools", () => {
 			expect(result).toEqual({ error: `Could not edit file: ${missingFile}. Error code: ENOENT.` });
 		});
 
-		it("should include EACCES in diff preview for unreadable files", async () => {
-			const unreadableFile = join(testDir, "unreadable-preview.txt");
-			writeFileSync(unreadableFile, "hello\n");
-			chmodSync(unreadableFile, 0o222);
+		it.skipIf(process.platform === "win32")(
+			"should include EACCES in diff preview for unreadable files",
+			async () => {
+				const unreadableFile = join(testDir, "unreadable-preview.txt");
+				writeFileSync(unreadableFile, "hello\n");
+				chmodSync(unreadableFile, 0o222);
 
-			const result = await computeEditsDiff(unreadableFile, [{ oldText: "hello", newText: "world" }], testDir);
+				const result = await computeEditsDiff(unreadableFile, [{ oldText: "hello", newText: "world" }], testDir);
 
-			expect(result).toEqual({ error: `Could not edit file: ${unreadableFile}. Error code: EACCES.` });
-		});
+				expect(result).toEqual({ error: `Could not edit file: ${unreadableFile}. Error code: EACCES.` });
+			},
+		);
 	});
 
 	describe("bash tool", () => {
@@ -1107,7 +1112,7 @@ describe("Coding Agent Tools", () => {
 			writeFileSync(join(repo, "nested", "migrations", "main", "b.js"), "hello\n");
 			// rg canonicalizes its cwd, so a symlinked path must still anchor the glob.
 			const link = join(testDir, "repo-link");
-			symlinkSync(repo, link);
+			symlinkSync(repo, link, DIR_LINK_TYPE);
 
 			for (const searchPath of [repo, link]) {
 				const anchored = await grepTool.execute("test-call-glob-anchored", {
@@ -1153,8 +1158,9 @@ describe("Coding Agent Tools", () => {
 			chmodSync(payload, 0o755);
 			writeFileSync(testFile, "target\n");
 
+			// The pattern is a regex: a Windows path's backslashes would start escapes such as \p, so spell it with slashes.
 			const result = await grepTool.execute("test-call-grep-injection", {
-				pattern: `--pre=${payload}`,
+				pattern: `--pre=${payload.replaceAll("\\", "/")}`,
 				path: testDir,
 			});
 
@@ -1435,15 +1441,15 @@ describe("tool cwd resolution", () => {
 
 	it("bash uses ctx.cwd when provided", async () => {
 		const tool = createBashToolDefinition("/", { exposeSessionEnvironment: false });
-		const result = await tool.execute(
+		// `pwd` prints a POSIX path in Git Bash on Windows, so check where the command ran by what it created.
+		await tool.execute(
 			"test-bash-ctx-cwd",
-			{ command: "pwd" },
+			{ command: "echo here > ctx-cwd-bash.txt" },
 			undefined,
 			undefined,
 			fakeCtx(testDir),
 		);
-		const output = getTextOutput(result);
-		expect(output).toContain(testDir);
+		expect(existsSync(join(testDir, "ctx-cwd-bash.txt"))).toBe(true);
 	});
 });
 
