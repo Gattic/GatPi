@@ -96,6 +96,19 @@ Last updated: October 2026.
 
 Windows Terminal reserves or rewrites some modified keys. See [Windows Terminal](terminal-setup.md#windows-terminal) to configure `Shift+Enter` and `Alt+Enter`, and [Keybindings](keybindings.md) for Pi's Windows and WSL shortcut defaults.
 
+## What this fork adds
+
+The GatPi fork of Pi runs the same Windows paths as upstream, with these differences:
+
+| Area | Behaviour |
+|---|---|
+| Module links | `node scripts/fix-module-links.mjs` creates workspace `node_modules` links as junctions, so a checkout needs no symlink privilege or Developer Mode. |
+| Session privacy | Session files and directories are created with an `O_NOFOLLOW`/`O_DIRECTORY` check and, on POSIX, mode `0600`/`0700`. Windows has no mode bits: a session under your profile is private through the profile directory's ACL, so only the refusal checks (no symlink, no non-regular file, no directory escape) apply there. |
+| CI | `.github/workflows/ci.yml` has a `windows-latest` job that builds the workspace, runs the type checks and the test suite. Tests whose fixtures need POSIX facilities report themselves skipped with the reason. |
+| Tests | `tests/` fixtures that need `/proc`, symlinks or shell scripts are gated on the platform instead of failing on Windows. |
+
+The GatPi-Harness extensions and GatPi-Fleet dashboard sit on top of this runtime. The harness needs Pi's `bash` tool, which on Windows means Git for Windows (see [Use Git Bash on native Windows](#use-git-bash-on-native-windows)); its `powershell` tool asks for approval because a PowerShell command cannot be structurally classified. Contained specialist roles refuse on native Windows because bubblewrap is unavailable — run Pi inside WSL for containment.
+
 ## Known issues
 
 These issues come from conhost. Microsoft has fixed them in its source, but has not said when the built-in conhost will get the fixes.
