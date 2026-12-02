@@ -2,7 +2,7 @@
  * TUI component for managing package resources (enable/disable)
  */
 
-import { basename, dirname, join, relative } from "node:path";
+import { basename, dirname, join, relative, sep } from "node:path";
 import {
 	type Component,
 	Container,
@@ -30,6 +30,32 @@ type ProjectOverrideState = "inherit" | "load" | "unload";
 export type ScopedResolvedPaths = Record<ConfigWriteScope, ResolvedPaths>;
 
 const RESOURCE_TYPES = ["extensions", "skills", "prompts", "themes"] as const satisfies readonly ResourceType[];
+
+/**
+ * Relative paths saved into settings.json use "/" so one settings file means the same thing on every OS.
+ * `relative()` returns the native separator, which is "\" on Windows. Identity everywhere else.
+ */
+function toSettingsPath(path: string): string {
+	return sep === "\\" ? path.split("\\").join("/") : path;
+}
+
+/** `relative()` for a path that will be written to settings.json. */
+function relativeForSettings(from: string, to: string): string {
+	return toSettingsPath(relative(from, to));
+}
+
+/** Entries saved by an earlier Windows build used "\", so compare both spellings as the same pattern. */
+function samePattern(left: string, right: string): boolean {
+	return left === right || toSettingsPath(left) === toSettingsPath(right);
+}
+
+function matchesPattern(patterns: Set<string>, target: string): boolean {
+	if (patterns.has(target)) return true;
+	for (const pattern of patterns) {
+		if (samePattern(pattern, target)) return true;
+	}
+	return false;
+}
 
 const RESOURCE_TYPE_LABELS: Record<ResourceType, string> = {
 	extensions: "Extensions",
@@ -538,7 +564,7 @@ class ResourceList implements Component, Focusable {
 		// Filter out existing patterns for this resource
 		const updated = current.filter((p) => {
 			const stripped = p.startsWith("!") || p.startsWith("+") || p.startsWith("-") ? p.slice(1) : p;
-			return stripped !== pattern;
+			return !samePattern(stripped, pattern);
 		});
 
 		if (enabled) {
@@ -603,7 +629,7 @@ class ResourceList implements Component, Focusable {
 		// Filter out existing patterns for this resource
 		const updated = current.filter((p) => {
 			const stripped = p.startsWith("!") || p.startsWith("+") || p.startsWith("-") ? p.slice(1) : p;
-			return stripped !== pattern;
+			return !samePattern(stripped, pattern);
 		});
 
 		if (enabled) {
@@ -667,9 +693,12 @@ class ResourceList implements Component, Focusable {
 		const patterns = this.getTopLevelOverridePatterns(item, "project");
 		const updated = current.filter((entry) => {
 			const target = this.getPatternEntryTarget(entry);
-			if ((entry.startsWith("!") || entry.startsWith("+") || entry.startsWith("-")) && patterns.has(target))
+			if (
+				(entry.startsWith("!") || entry.startsWith("+") || entry.startsWith("-")) &&
+				matchesPattern(patterns, target)
+			)
 				return false;
-			return !(state === "inherit" && this.isInheritedGlobalItem(item) && target === pattern);
+			return !(state === "inherit" && this.isInheritedGlobalItem(item) && samePattern(target, pattern));
 		});
 		if (state !== "inherit") {
 			// Project entries name inherited files to override them. Built-in paths need no entry.
@@ -711,7 +740,7 @@ class ResourceList implements Component, Focusable {
 		}
 		const pattern = this.getPackageResourcePattern(item);
 		const updated = ((pkg[item.resourceType] ?? []) as string[]).filter(
-			(entry) => this.getPatternEntryTarget(entry) !== pattern,
+			(entry) => !samePattern(this.getPatternEntryTarget(entry), pattern),
 		);
 		if (state !== "inherit") updated.push(`${state === "load" ? "+" : "-"}${pattern}`);
 		(pkg as Record<string, unknown>)[item.resourceType] = updated.length > 0 ? updated : undefined;
@@ -759,7 +788,7 @@ class ResourceList implements Component, Focusable {
 		if (entries.length === 0 && emptyArrayIsUnload) return "unload";
 		let state: ProjectOverrideState = "inherit";
 		for (const entry of entries) {
-			if (!patterns.has(this.getPatternEntryTarget(entry))) continue;
+			if (!matchesPattern(patterns, this.getPatternEntryTarget(entry))) continue;
 			if (entry.startsWith("!") || entry.startsWith("-")) state = "unload";
 			else state = "load";
 		}
@@ -782,9 +811,9 @@ class ResourceList implements Component, Focusable {
 		const patterns = new Set<string>([
 			this.getResourcePatternForScope(item, scope),
 			item.path,
-			relative(baseDir, item.path),
+			relativeForSettings(baseDir, item.path),
 		]);
-		if (item.metadata.baseDir) patterns.add(relative(item.metadata.baseDir, item.path));
+		if (item.metadata.baseDir) patterns.add(relativeForSettings(item.metadata.baseDir, item.path));
 		return patterns;
 	}
 
@@ -792,14 +821,14 @@ class ResourceList implements Component, Focusable {
 		const sourceScope = this.getItemScope(item);
 		if (scope !== sourceScope || item.metadata.source === "builtin") return item.path;
 		const baseDir = item.metadata.baseDir ?? this.getTopLevelBaseDir(sourceScope);
-		return relative(baseDir, item.path);
+		return relativeForSettings(baseDir, item.path);
 	}
 
 	private createPackageOverrideSource(item: ResourceItem): PackageSource {
 		const source = item.metadata.source;
 		if (!isLocalPath(source)) return { source, autoload: false };
 		const sourcePath = resolvePath(source, this.getTopLevelBaseDir(this.getItemScope(item)), { trim: true });
-		return { source: relative(this.getTopLevelBaseDir("project"), sourcePath) || ".", autoload: false };
+		return { source: relativeForSettings(this.getTopLevelBaseDir("project"), sourcePath) || ".", autoload: false };
 	}
 
 	private packageSourceStringMatches(
@@ -850,12 +879,12 @@ class ResourceList implements Component, Focusable {
 		if (item.metadata.source === "builtin") return item.path;
 		const scope = item.metadata.scope as "user" | "project";
 		const baseDir = item.metadata.baseDir ?? this.getTopLevelBaseDir(scope);
-		return relative(baseDir, item.path);
+		return relativeForSettings(baseDir, item.path);
 	}
 
 	private getPackageResourcePattern(item: ResourceItem): string {
 		const baseDir = item.metadata.baseDir ?? dirname(item.path);
-		return relative(baseDir, item.path);
+		return relativeForSettings(baseDir, item.path);
 	}
 }
 
