@@ -20,7 +20,7 @@
 // they are relative directory symlinks, so the checkout stays relocatable.
 import { spawnSync } from "node:child_process";
 import { lstatSync, mkdirSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync } from "node:fs";
-import { dirname, join, relative } from "node:path";
+import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const WINDOWS = process.platform === "win32";
@@ -113,10 +113,10 @@ function verify() {
 	const chordFromRoot = resolveFrom(root, "@earendil-works/chord");
 	const chordFromExample = resolveFrom(join(root, TODO_APP), "@earendil-works/chord");
 	if (chordFromRoot !== chordFromExample) fail(`@earendil-works/chord resolves to two paths: ${chordFromRoot} and ${chordFromExample}`);
-	if (!chordFromRoot.startsWith(join(root, "packages", "chord") + "/")) fail(`@earendil-works/chord resolves outside this checkout: ${chordFromRoot}`);
+	if (!chordFromRoot.startsWith(join(root, "packages", "chord") + sep)) fail(`@earendil-works/chord resolves outside this checkout: ${chordFromRoot}`);
 
 	const todoApp = resolveFrom(join(root, TODO_APP), "@todo/app/v1");
-	if (!todoApp.startsWith(join(root, TODO_APP) + "/")) fail(`@todo/app/v1 resolves outside this checkout: ${todoApp}`);
+	if (!todoApp.startsWith(join(root, TODO_APP) + sep)) fail(`@todo/app/v1 resolves outside this checkout: ${todoApp}`);
 
 	console.log(`workspace links fixed: ${WORKSPACE_PACKAGES.length} packages, @todo/app`);
 	console.log(`@earendil-works/chord -> ${chordFromRoot}`);
