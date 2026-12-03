@@ -58,3 +58,6 @@ packages/agent/docs/extensions/pi-server-artifact/index.md
 !.pi/skills/
 !.pi/git/
 !.pi/npm/
+
+# Skills the Google ACP agent provides automatically.
+/skills/system/run-workflow/
