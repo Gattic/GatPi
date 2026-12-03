@@ -24,6 +24,19 @@ describe("UserMessageComponent", () => {
 		expect(lines[2].endsWith(BG_RESET)).toBe(true);
 	});
 
+	// #9549: container output is reused across frames, so markers must not be added to it in place.
+	test("reuses the same lines across repeated renders", () => {
+		initTheme("dark");
+
+		const component = new UserMessageComponent("hello");
+		const first = component.render(20);
+		const second = component.render(20);
+
+		expect(second).toBe(first);
+		expect(second.join("\n")).not.toContain(OSC133_ZONE_START);
+		expect(second.join("\n")).not.toContain(OSC133_ZONE_END);
+	});
+
 	test("chains Markdown transformers with user message context", () => {
 		initTheme("dark");
 		const calls: string[] = [];

@@ -196,6 +196,7 @@ export type {
 	UIPromptEndEvent,
 	UIPromptKind,
 	UIPromptStartEvent,
+	UsageRecord,
 	UserBashEvent,
 	UserBashEventResult,
 	WidgetPlacement,
@@ -499,4 +500,11 @@ export { convertToPng } from "./utils/image-convert.ts";
 export { formatDimensionNote, type ResizedImage, resizeImage } from "./utils/image-resize.ts";
 export { detectSupportedImageMimeTypeFromFile } from "./utils/mime.ts";
 // Shell utilities
-export { getPowerShellConfig, getShellConfig, getShellEnv, killProcessTree } from "./utils/shell.ts";
+export {
+	getPowerShellConfig,
+	getShellConfig,
+	getShellEnv,
+	killProcessTree,
+	SHELL_COMMAND_ENV_VAR,
+	type ShellConfig,
+} from "./utils/shell.ts";

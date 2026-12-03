@@ -1,10 +1,15 @@
-import { type Component, dispatchMouseEvent, type TuiMouseDispatchResult, type TuiMouseEvent } from "../tui.ts";
+import {
+	type ChildLines,
+	type Component,
+	dispatchMouseToChildLines,
+	renderChildLines,
+	type TuiMouseDispatchResult,
+	type TuiMouseEvent,
+} from "../tui.ts";
 import { flattenLines, visibleWidth } from "../utils.ts";
 
 type RenderCache = {
-	childComponents: Component[];
-	childChunks: string[][];
-	childLines: string[];
+	childLines: readonly string[];
 	width: number;
 	bgSample: string | undefined;
 	lines: string[];
@@ -21,7 +26,7 @@ export class Box implements Component {
 
 	// Cache for rendered output
 	private cache?: RenderCache;
-	private mouseLayout?: { width: number; children: Array<{ component: Component; height: number }> };
+	private childLines?: ChildLines;
 
 	constructor(paddingX = 1, paddingY = 1, bgFn?: (text: string) => string) {
 		this.paddingX = paddingX;
@@ -59,30 +64,7 @@ export class Box implements Component {
 
 	private invalidateCache(): void {
 		this.cache = undefined;
-	}
-
-	private matchCacheByIdentity(width: number, childChunks: string[][], bgSample: string | undefined): boolean {
-		const cache = this.cache;
-		return (
-			!!cache &&
-			cache.width === width &&
-			cache.bgSample === bgSample &&
-			cache.childComponents.length === this.children.length &&
-			cache.childChunks.length === childChunks.length &&
-			cache.childComponents.every((child, index) => child === this.children[index]) &&
-			cache.childChunks.every((lines, index) => lines === childChunks[index])
-		);
-	}
-
-	private matchCacheByContent(width: number, childLines: string[], bgSample: string | undefined): boolean {
-		const cache = this.cache;
-		return (
-			!!cache &&
-			cache.width === width &&
-			cache.bgSample === bgSample &&
-			cache.childLines.length === childLines.length &&
-			cache.childLines.every((line, i) => line === childLines[i])
-		);
+		this.childLines = undefined;
 	}
 
 	invalidate(): void {
@@ -98,65 +80,37 @@ export class Box implements Component {
 		const contentX = event.x - this.paddingX;
 		if (contentY < 0 || contentX < 0 || contentX >= contentWidth) return undefined;
 
-		const mouseChildren =
-			this.mouseLayout?.width === contentWidth
-				? this.mouseLayout.children
-				: this.children.map((component) => ({ component, height: component.render(contentWidth).length }));
-		let childY = 0;
-		for (const { component: child, height: childHeight } of mouseChildren) {
-			if (contentY >= childY && contentY < childY + childHeight) {
-				return dispatchMouseEvent(child, {
-					...event,
-					x: contentX,
-					y: contentY - childY,
-					width: contentWidth,
-					height: childHeight,
-				});
-			}
-			childY += childHeight;
-		}
-		return undefined;
+		const layout =
+			this.childLines?.width === contentWidth
+				? this.childLines
+				: renderChildLines(this.children, contentWidth, undefined);
+		return dispatchMouseToChildLines(layout, { ...event, x: contentX, y: contentY, width: contentWidth });
 	}
 
-	render(width: number): string[] {
+	render(width: number): readonly string[] {
 		if (this.children.length === 0) {
 			return [];
 		}
 
 		const contentWidth = Math.max(1, width - this.paddingX * 2);
-
-		// Check stable child output by identity before rebuilding every padded line.
-		// Cached TUI components replace their output array when content changes.
-		const childChunks = this.children.map((child) => child.render(contentWidth));
-		const bgSample = this.bgFn ? this.bgFn("test") : undefined;
-		const mouseChildren = this.children.map((component, index) => ({
-			component,
-			height: childChunks[index]!.length,
-		}));
-		if (this.matchCacheByIdentity(width, childChunks, bgSample)) {
-			this.mouseLayout = { width: contentWidth, children: mouseChildren };
-			return this.cache!.lines;
-		}
-
 		const leftPad = " ".repeat(this.paddingX);
-		const childLines: string[] = [];
-		for (const lines of childChunks) {
-			for (const line of lines) {
-				childLines.push(line);
-			}
-		}
-		this.mouseLayout = { width: contentWidth, children: mouseChildren };
+
+		// Keep the child lines unpadded: unchanged children keep their line array, so the cache check
+		// below is one identity comparison. Padding here would create new strings every frame.
+		this.childLines = renderChildLines(this.children, contentWidth, this.childLines);
+		const childLines = this.childLines.lines;
 
 		if (childLines.length === 0) {
 			return [];
 		}
 
-		// Preserve content-based reuse for components that return a fresh but equal array.
-		if (this.matchCacheByContent(width, childLines, bgSample)) {
-			this.cache!.childComponents = [...this.children];
-			this.cache!.childChunks = childChunks;
-			this.cache!.childLines = childLines;
-			return this.cache!.lines;
+		// Check if bgFn output changed by sampling
+		const bgSample = this.bgFn ? this.bgFn("test") : undefined;
+
+		// Check cache validity
+		const cache = this.cache;
+		if (cache?.childLines === childLines && cache.width === width && cache.bgSample === bgSample) {
+			return cache.lines;
 		}
 
 		// Apply background and padding
@@ -179,14 +133,7 @@ export class Box implements Component {
 
 		// Update cache
 		flattenLines(result);
-		this.cache = {
-			childComponents: [...this.children],
-			childChunks,
-			childLines,
-			width,
-			bgSample,
-			lines: result,
-		};
+		this.cache = { childLines, width, bgSample, lines: result };
 
 		return result;
 	}

@@ -91,6 +91,19 @@ describe("AssistantMessageComponent", () => {
 		expect(component.hasVisibleAnswer()).toBe(true);
 	});
 
+	// #9549: container output is reused across frames, so markers must not be added to it in place.
+	test("reuses the same lines across repeated renders", () => {
+		initTheme("dark");
+
+		const component = new AssistantMessageComponent(createAssistantMessage([{ type: "text", text: "hello" }]));
+		const first = component.render(40);
+		const second = component.render(40);
+
+		expect(second).toBe(first);
+		expect(second.join("\n")).not.toContain(OSC133_ZONE_START);
+		expect(second.join("\n")).not.toContain(OSC133_ZONE_END);
+	});
+
 	test("does not add OSC 133 zone markers when assistant message contains tool calls", () => {
 		initTheme("dark");
 

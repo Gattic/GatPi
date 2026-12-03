@@ -45,13 +45,9 @@ export class AssistantMessageComponent extends Container {
 	private timestamp?: string;
 	private thinkingVisibilityOverrides = new Map<number, boolean>();
 	private markdownSlots: MarkdownSlot[] = [];
-	/**
-	 * Content blocks this component draws, as a half-open range. A message whose tool calls run
-	 * between its text blocks is drawn as several components, one per text run, so a tool row can
-	 * sit between them in transcript order.
-	 */
 	private windowStart = 0;
 	private windowEnd = Number.POSITIVE_INFINITY;
+	private zoneLines?: { source: readonly string[]; lines: string[] };
 
 	constructor(
 		message?: AssistantMessage,
@@ -124,15 +120,20 @@ export class AssistantMessageComponent extends Container {
 		if (this.lastMessage) this.updateContent(this.lastMessage);
 	}
 
-	override render(width: number): string[] {
+	override render(width: number): readonly string[] {
 		const lines = super.render(width);
 		if (this.hasToolCalls || lines.length === 0) {
 			return lines;
 		}
 
-		lines[0] = OSC133_ZONE_START + lines[0];
-		lines[lines.length - 1] = OSC133_ZONE_END + OSC133_ZONE_FINAL + lines[lines.length - 1];
-		return lines;
+		// Container output is shared across frames; copy it once per change instead of mutating it.
+		if (this.zoneLines?.source !== lines) {
+			const zoned = [...lines];
+			zoned[0] = OSC133_ZONE_START + zoned[0];
+			zoned[zoned.length - 1] = OSC133_ZONE_END + OSC133_ZONE_FINAL + zoned[zoned.length - 1];
+			this.zoneLines = { source: lines, lines: zoned };
+		}
+		return this.zoneLines.lines;
 	}
 
 	updateContent(message: AssistantMessage, isStreaming = this.isStreaming): void {

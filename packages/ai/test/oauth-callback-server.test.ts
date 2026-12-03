@@ -1,4 +1,6 @@
-import { createServer, type Server } from "node:http";
+import { once } from "node:events";
+import { createServer, get, type Server } from "node:http";
+import { createConnection } from "node:net";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { startOAuthCallbackServer, waitForCallbackOrManualInput } from "../src/auth/oauth/callback-server.ts";
 import type { AuthPrompt, ProviderAuthInteraction } from "../src/auth/types.ts";
@@ -13,6 +15,25 @@ function callbackUrl(redirectUri: string, params: Record<string, string>): strin
 
 async function page(response: Response): Promise<{ status: number; contentType: string | null; body: string }> {
 	return { status: response.status, contentType: response.headers.get("content-type"), body: await response.text() };
+}
+
+/**
+ * Requests a URL on a new connection, as a browser does once the server it kept alive is gone. Node 22's
+ * bundled fetch reuses the pooled socket that the closed server dropped and fails the request instead of
+ * reconnecting, which would make the second login fail regardless of the server behavior.
+ */
+function freshPage(url: string): Promise<{ status: number; body: string }> {
+	return new Promise((resolve, reject) => {
+		const request = get(url, { agent: false }, (response) => {
+			let body = "";
+			response.setEncoding("utf8");
+			response.on("data", (chunk: string) => {
+				body += chunk;
+			});
+			response.on("end", () => resolve({ status: response.statusCode ?? 0, body }));
+		});
+		request.on("error", reject);
+	});
 }
 
 function interaction(prompt: (prompt: AuthPrompt) => Promise<string>, signal?: AbortSignal): ProviderAuthInteraction {
@@ -167,6 +188,35 @@ describe.sequential("OAuth callback server", () => {
 			await expect(start<string>({ port: address.port })).rejects.toMatchObject({ code: "EADDRINUSE" });
 		} finally {
 			blocker.close();
+		}
+	});
+
+	// #12724
+	it("closes a browser's unused connection so a later login on the same port gets its callback", async () => {
+		const first = await start<string>({ state: "state-1" });
+		const port = Number(new URL(first.redirectUri).port);
+		const spare = createConnection({ host: "127.0.0.1", port });
+		try {
+			await once(spare, "connect");
+			const wait = first.wait().finally(() => first.close());
+			const response = await page(
+				await nativeFetch(callbackUrl(first.redirectUri, { code: "first", state: "state-1" })),
+			);
+			// close() runs as soon as wait() settles; the page must still arrive in full.
+			expect(response.status).toBe(200);
+			expect(response.body).toContain("Signed in to Example.");
+			await expect(wait).resolves.toBe("completed:first");
+			const closed = once(spare, "close").then(() => "closed");
+			const timeout = new Promise((resolve) => setTimeout(() => resolve("still open"), 2000));
+			expect(await Promise.race([closed, timeout])).toBe("closed");
+
+			const second = await start<string>({ port, state: "state-2" });
+			const secondPage = await freshPage(callbackUrl(second.redirectUri, { code: "second", state: "state-2" }));
+			expect(secondPage.status).toBe(200);
+			expect(secondPage.body).toContain("Signed in to Example.");
+			await expect(second.wait()).resolves.toBe("completed:second");
+		} finally {
+			spare.destroy();
 		}
 	});
 });

@@ -66,7 +66,7 @@ function createMode() {
 		settingsManager: {
 			getShowImages: () => false,
 			getImageWidthCells: () => 60,
-			getShowCacheMissNotices: () => false,
+			getNotices: () => ({ cacheMisses: false, cacheWarming: false, compactionCosts: false, reasoningDrops: false }),
 			getShowTerminalProgress: () => false,
 		},
 		sessionManager: { getCwd: () => "/tmp", getEntries: () => [] },
