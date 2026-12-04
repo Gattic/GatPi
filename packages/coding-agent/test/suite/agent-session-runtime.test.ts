@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join, parse } from "node:path";
 import { fauxAssistantMessage, fauxToolCall, registerFauxProvider } from "@earendil-works/pi-ai/compat";
 import { Type } from "typebox";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	type CreateAgentSessionRuntimeFactory,
 	createAgentSessionFromServices,
@@ -31,6 +31,22 @@ type RecordedSessionEvent =
 
 describe("AgentSessionRuntime characterization", () => {
 	const cleanups: Array<() => Promise<void> | void> = [];
+	// A session manager without an explicit directory writes under the agent dir. Pointing it at a
+	// private temp dir keeps these tests out of the user's real ~/.pi/agent/sessions.
+	let agentDir = "";
+
+	beforeAll(() => {
+		agentDir = join(tmpdir(), `pi-runtime-suite-agent-${Date.now()}-${Math.random().toString(36).slice(2)}`);
+		mkdirSync(agentDir, { recursive: true });
+	});
+
+	beforeEach(() => {
+		vi.stubEnv("PI_CODING_AGENT_DIR", agentDir);
+	});
+
+	afterAll(() => {
+		rmSync(agentDir, { recursive: true, force: true });
+	});
 
 	afterEach(async () => {
 		while (cleanups.length > 0) {
@@ -273,6 +289,14 @@ describe("AgentSessionRuntime characterization", () => {
 		await runtime.importFromJsonl(importPath, tempDir);
 		expect(runtime.session.sessionFile).toBe(join(sessionDir, "orphan.jsonl"));
 		expect(existsSync(join(sessionDir, "orphan-1.jsonl"))).toBe(false);
+	});
+
+	it("keeps default session directories inside the isolated agent dir", async () => {
+		const { runtime } = await createRuntimeForTest(() => {});
+		expect(runtime.session.sessionManager.getSessionDir().startsWith(agentDir)).toBe(true);
+		expect(
+			SessionManager.create(join(tmpdir(), "pi-runtime-isolation-probe")).getSessionDir().startsWith(agentDir),
+		).toBe(true);
 	});
 
 	it("preserves an existing session when importing a file with the same name", async () => {

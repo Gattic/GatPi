@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fauxAssistantMessage, registerFauxProvider } from "@earendil-works/pi-ai/compat";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	type CreateAgentSessionRuntimeFactory,
 	createAgentSessionFromServices,
@@ -42,6 +42,9 @@ describe("AgentSessionRuntime session lifecycle events", () => {
 		let createCalls = 0;
 		const tempDir = join(tmpdir(), `pi-runtime-events-${Date.now()}-${Math.random().toString(36).slice(2)}`);
 		mkdirSync(tempDir, { recursive: true });
+		// Session managers without an explicit directory write under the agent dir; keep them out of
+		// the user's real ~/.pi/agent/sessions. The stub is reset after each test (unstubEnvs).
+		vi.stubEnv("PI_CODING_AGENT_DIR", tempDir);
 
 		const faux = registerFauxProvider();
 		faux.setResponses([fauxAssistantMessage("one"), fauxAssistantMessage("two"), fauxAssistantMessage("three")]);
@@ -117,8 +120,15 @@ describe("AgentSessionRuntime session lifecycle events", () => {
 			}
 		});
 
-		return { runtimeHost, faux };
+		return { runtimeHost, faux, tempDir };
 	}
+
+	it("keeps session files inside the test's agent dir", async () => {
+		const { runtimeHost, tempDir } = await createRuntimeHost(() => {});
+		await runtimeHost.session.prompt("hello");
+		await runtimeHost.newSession();
+		expect(runtimeHost.session.sessionManager.getSessionDir().startsWith(tempDir)).toBe(true);
+	});
 
 	it("emits session_before_switch and session_start for new and resume flows", async () => {
 		const events: RecordedSessionEvent[] = [];
