@@ -58,6 +58,7 @@ import {
 	type StreamOptions,
 } from "@earendil-works/pi-ai";
 import * as builtinProviderCatalog from "@earendil-works/pi-ai/providers/all";
+import type { GoogleAiUltraClient } from "@earendil-works/pi-ai/providers/google-ai-ultra";
 import { personalizeOpenRouterCatalog } from "@earendil-works/pi-ai/providers/openrouter";
 import {
 	assertChatModel,
@@ -70,6 +71,7 @@ import {
 import { getAgentDir } from "../config.ts";
 import { operationSignal, raceWithAbortSignal } from "../utils/abort.ts";
 import { AuthStorage as DefaultAuthStorage } from "./auth-storage.ts";
+import { readGoogleAiUltraClient } from "./client-identity.ts";
 import { ModelConfig } from "./model-config.ts";
 import { FileModelsStore, InMemoryCodingAgentModelsStore } from "./models-store.ts";
 import {
@@ -195,6 +197,7 @@ export class ModelRuntime implements Models {
 	private availabilityErrorSeq = 0;
 	private readonly providerAvailabilitySeq = new Map<string, number>();
 	private availabilityError: string | undefined;
+	private googleAiUltraClientError: string | undefined;
 	private readonly credentialOperations = new Map<string, Promise<unknown>>();
 
 	private constructor(
@@ -226,7 +229,19 @@ export class ModelRuntime implements Models {
 				? new FileModelsStore(options.modelsStorePath ?? join(dirname(modelsPath), "models-store.json"))
 				: new InMemoryCodingAgentModelsStore());
 		const builtinModelDataGeneratedAt = builtinProviderCatalog.getBuiltinModelDataGeneratedAt();
-		const providers = builtinProviderCatalog.builtinProviders().map((provider) => {
+		// The Google AI Ultra plan needs a machine-supplied OAuth client, kept in the agent directory beside models.json.
+		// Like an invalid models.json, an unusable client file is reported by getError() and leaves the provider out.
+		let googleAiUltraClient: GoogleAiUltraClient | undefined;
+		let googleAiUltraClientError: string | undefined;
+		try {
+			googleAiUltraClient = modelsPath ? await readGoogleAiUltraClient(dirname(modelsPath)) : undefined;
+		} catch (error) {
+			googleAiUltraClientError = error instanceof Error ? error.message : String(error);
+		}
+		const providers = [
+			...builtinProviderCatalog.builtinProviders(),
+			...(googleAiUltraClient ? [builtinProviderCatalog.googleAiUltraProvider(googleAiUltraClient)] : []),
+		].map((provider) => {
 			if (provider.id === "radius") return provider;
 			// OpenRouter narrows the catalog to the models, limits and prices of the user's key.
 			if (provider.id === "openrouter") {
@@ -247,6 +262,7 @@ export class ModelRuntime implements Models {
 			providers,
 			process.env.PI_OFFLINE === undefined,
 		);
+		runtime.googleAiUltraClientError = googleAiUltraClientError;
 		runtime.configureRadiusProviders();
 		runtime.rebuildProviders();
 		const refreshFromNetwork = runtime.modelNetworkEnabled && options.allowModelNetwork === true;
@@ -517,6 +533,7 @@ export class ModelRuntime implements Models {
 			errors.push(`Provider "${providerId}": ${error}`);
 		}
 		if (this.availabilityError) errors.push(`Availability refresh: ${this.availabilityError}`);
+		if (this.googleAiUltraClientError) errors.push(`Google AI Ultra plan client: ${this.googleAiUltraClientError}`);
 		return errors.length > 0 ? errors.join("\n\n") : undefined;
 	}
 
