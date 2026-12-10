@@ -20,6 +20,20 @@ Pi ships with powerful defaults but skips features like sub-agents and plan mode
 
 Use Pi [interactively](packages/coding-agent/docs/usage.md), automate it in [print or JSON mode](packages/coding-agent/docs/cli.md), control it over [RPC](packages/coding-agent/docs/rpc.md), or build apps with the [Pi TypeScript SDK](packages/coding-agent/docs/sdk.md). See [OpenClaw](https://github.com/OpenClaw/OpenClaw) for a real-world integration.
 
+## This fork
+
+This repository is [Gattic](https://github.com/Gattic)'s fork of [Pi](https://github.com/earendil-works/pi).
+A new machine gets it, the [GatPi harness](https://github.com/Gattic/GatPi-Harness) and
+[pi-dash](https://github.com/Gattic/GatPi-Fleet) in one step, without root, from the
+[`@gattic/gatpi`](https://www.npmjs.com/package/@gattic/gatpi) npm package:
+
+```bash
+npx @gattic/gatpi init
+```
+
+That package bundles a build of this fork and is updated with `gatpi update`. The instructions
+below are upstream's and install upstream Pi.
+
 ## Getting started
 
 Install the command-line interface:
