@@ -93,3 +93,7 @@ Read [CONTRIBUTING.md](https://github.com/earendil-works/pi/blob/main/CONTRIBUTI
 ## License
 
 MIT
+
+### Forks and the Google AI Ultra plan sign-in
+
+Upstream pi's Google AI Ultra plan sign-in uses a Google OAuth client that Google approved for pi only. Forks and other apps built on pi's packages must register their own Google OAuth client and replace pi's. This fork ships none: each machine supplies a client in `google-ai-ultra-oauth.json` in the agent directory, see [Google AI Ultra plan](docs/subscriptions.md#google-ai-ultra-plan). `@earendil-works/pi-ai` ships no client; see [OAuth Providers](https://github.com/earendil-works/pi/blob/main/packages/ai/README.md#oauth-providers) in its README.

@@ -211,6 +211,10 @@ I regularly publish my own `pi-mono` work sessions here:
 
 MIT
 
+### Forks and the Google AI Ultra plan sign-in
+
+Upstream pi's Google AI Ultra plan sign-in uses a Google OAuth client that Google approved for pi only. Forks and other apps built on pi's packages must register their own Google OAuth client and replace pi's. This fork ships none: each machine supplies a client in `google-ai-ultra-oauth.json` in the agent directory (see [`readGoogleAiUltraClient`](packages/coding-agent/src/core/client-identity.ts) and [Google AI Ultra plan](packages/coding-agent/docs/subscriptions.md#google-ai-ultra-plan)). `@earendil-works/pi-ai` ships no client; see "OAuth Providers" in [`packages/ai/README.md`](packages/ai/README.md#oauth-providers).
+
 <p align="center">
   <a href="https://pi.dev">pi.dev</a> domain graciously donated by
   <br /><br />
