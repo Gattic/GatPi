@@ -6,6 +6,12 @@
 
 - Added `PrepareNextTurnContext.willContinue` so hosts can distinguish completed tool batches that require another provider request.
 
+## [1.10.0] - 2026-12-11
+
+## [1.9.1] - 2026-12-10
+
+## [1.9.0] - 2026-12-09
+
 ## [1.8.0] - 2026-12-03
 
 ## [1.7.0] - 2026-11-27
