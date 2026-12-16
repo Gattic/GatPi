@@ -4,6 +4,7 @@ import { convertMessages } from "../src/api/openai-completions.ts";
 import { getModel, normalizeContext, streamSimple } from "../src/compat.ts";
 import { getSupportedThinkingLevels } from "../src/models.ts";
 import type { AssistantMessage, Model, SimpleStreamOptions, Tool, ToolResultMessage } from "../src/types.ts";
+import { zaiFixture } from "./catalog-model-fixtures.ts";
 
 const mockState = vi.hoisted(() => ({
 	lastParams: undefined as unknown,
@@ -382,7 +383,7 @@ describe("openai-completions tool_choice", () => {
 	});
 
 	it("enables tool_stream for supported z.ai models with tools", async () => {
-		const model = getModel("zai", "glm-5.2")!;
+		const model = zaiFixture("glm-5.2");
 		const tools: Tool[] = [
 			{
 				name: "ping",
@@ -419,15 +420,14 @@ describe("openai-completions tool_choice", () => {
 	});
 
 	it("stores z.ai tool_stream support in model compat metadata", () => {
-		expect(getModel("zai", "glm-4.7")?.compat?.zaiToolStream).toBe(true);
-		expect(getModel("zai", "glm-4.7")?.compat?.zaiToolStream).toBe(true);
-		expect(getModel("zai", "glm-5-turbo")?.compat?.zaiToolStream).toBe(true);
-		expect(getModel("zai", "glm-5.2")?.compat?.zaiToolStream).toBe(true);
+		for (const id of ["glm-4.7", "glm-5-turbo", "glm-5.2", "glm-5.2-highspeed"] as const) {
+			expect(zaiFixture(id).compat?.zaiToolStream).toBe(true);
+		}
 	});
 
 	it("stores z.ai effort metadata", () => {
 		for (const modelId of ["glm-5.2", "glm-5.2-highspeed"] as const) {
-			const model = getModel("zai", modelId)!;
+			const model = zaiFixture(modelId);
 			expect(model.compat?.supportsReasoningEffort).toBe(true);
 			expect(model.thinkingLevelMap).toEqual({
 				off: "none",
@@ -456,7 +456,7 @@ describe("openai-completions tool_choice", () => {
 	});
 
 	it("maps z.ai GLM-5.2 thinking levels to reasoning_effort", async () => {
-		const model = getModel("zai", "glm-5.2")!;
+		const model = zaiFixture("glm-5.2");
 		const cases = [
 			{ reasoning: "low", effort: "high" },
 			{ reasoning: "medium", effort: "high" },
@@ -494,7 +494,7 @@ describe("openai-completions tool_choice", () => {
 	});
 
 	it("preserves z.ai thinking when replaying reasoning_content", async () => {
-		const model = getModel("zai", "glm-5.2")!;
+		const model = zaiFixture("glm-5.2");
 		const assistantMessage: AssistantMessage = {
 			role: "assistant",
 			api: "openai-completions",
@@ -554,7 +554,7 @@ describe("openai-completions tool_choice", () => {
 	});
 
 	it("omits z.ai GLM-5.2 reasoning_effort when thinking is off", async () => {
-		const model = getModel("zai", "glm-5.2")!;
+		const model = zaiFixture("glm-5.2");
 		let payload: unknown;
 
 		await streamSimple(
@@ -582,7 +582,7 @@ describe("openai-completions tool_choice", () => {
 	});
 
 	it("respects explicit z.ai tool_stream compat override", async () => {
-		const baseModel = getModel("zai", "glm-5.2")!;
+		const baseModel = zaiFixture("glm-5.2");
 		const model = {
 			...baseModel,
 			compat: {
@@ -626,7 +626,7 @@ describe("openai-completions tool_choice", () => {
 	});
 
 	it("omits tool_stream when no tools are provided", async () => {
-		const model = getModel("zai", "glm-5.2")!;
+		const model = zaiFixture("glm-5.2");
 		let payload: unknown;
 
 		await streamSimple(
@@ -668,7 +668,7 @@ describe("openai-completions tool_choice", () => {
 			},
 		];
 
-		const model = getModel("zai", "glm-5.2")!;
+		const model = zaiFixture("glm-5.2");
 		const response = await streamSimple(
 			model,
 			{
@@ -1542,7 +1542,7 @@ describe("openai-completions tool_choice", () => {
 	});
 
 	it("sends max_tokens for Z.AI completions models", async () => {
-		const cases = [getModel("zai", "glm-5-turbo")!, getModel("zai", "glm-5.2")!] as const;
+		const cases = [zaiFixture("glm-5-turbo"), zaiFixture("glm-5.2")];
 
 		for (const model of cases) {
 			expect(model.compat?.maxTokensField).toBe("max_tokens");

@@ -38,8 +38,17 @@ const budgetModel: Model<Api> = {
 	...getBuiltinModel("anthropic", "claude-haiku-4-5"),
 	promptCache: { short: 300, long: 3600 },
 };
-const openaiModel: Model<Api> = {
-	...getBuiltinModel("openai", "gpt-5"),
+const openaiModel: Model<"openai-responses"> = {
+	id: "cache-test",
+	name: "Cache test",
+	api: "openai-responses",
+	provider: "openai",
+	baseUrl: "https://example.invalid/v1",
+	reasoning: true,
+	input: ["text"],
+	cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+	contextWindow: 128_000,
+	maxTokens: 4096,
 	promptCache: { short: 300, long: 86_400 },
 };
 const unknownModel: Model<Api> = { ...adaptiveModel, promptCache: undefined };
