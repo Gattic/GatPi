@@ -47,6 +47,8 @@ Binding for Chord v2 (`packages/chord/src/`) and its tests, when writing and whe
 
 ## Reviews
 
+- Avoid repeated release-readiness reviews, custody audits, approval matrices,
+  and sign-off templates.
 - When reviewers (subagents or other sessions) report while others are still reviewing, do not summarize or relay their findings piecemeal. Wait until every report is in, then give one report that covers all of them.
 
 ## Commands
