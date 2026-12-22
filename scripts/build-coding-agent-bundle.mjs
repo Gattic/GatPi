@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 
-import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { isBuiltin } from "node:module";
-import { dirname, join, relative, resolve } from "node:path";
+import { basename, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
+import { pruneSupersededChunks } from "./superseded-chunks.mjs";
 
 const scriptDir = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(scriptDir, "..");
@@ -12,6 +13,7 @@ const codingAgentDir = join(repoRoot, "packages", "coding-agent");
 const aiDistDir = join(repoRoot, "packages", "ai", "dist");
 const codingAgentDistDir = join(codingAgentDir, "dist");
 const bundleDir = join(codingAgentDistDir, "bundle");
+const chunksDir = join(bundleDir, "chunks");
 const banner = {
 	js: 'import { createRequire as __piCreateRequire } from "node:module"; const require = __piCreateRequire(import.meta.url);',
 };
@@ -151,7 +153,7 @@ for (const entry of [
 	}
 }
 
-rmSync(bundleDir, { force: true, recursive: true });
+// Build over the previous bundle: running sessions import its chunks on demand.
 mkdirSync(bundleDir, { recursive: true });
 
 const mainResult = await build({
@@ -255,6 +257,10 @@ writeFileSync(join(bundleDir, "cli.js"), cliLauncher);
 chmodSync(join(bundleDir, "cli.js"), 0o755);
 chmodSync(join(bundleDir, "rpc-entry.js"), 0o755);
 
-const files = new Set(metafiles.flatMap((metafile) => Object.keys(metafile.outputs))).size + 1;
+const outputs = new Set(metafiles.flatMap((metafile) => Object.keys(metafile.outputs)));
+const chunkOutputs = [...outputs].filter((output) => dirname(resolve(repoRoot, output)) === chunksDir);
+pruneSupersededChunks(chunksDir, new Set(chunkOutputs.map((output) => basename(output))), join(bundleDir, "superseded-chunks.json"));
+
+const files = outputs.size + 1;
 const mib = (outputBytes(metafiles) + cliLauncher.length) / (1024 * 1024);
 console.log(`Built ${relative(repoRoot, bundleDir)} (${files} files, ${mib.toFixed(1)} MiB)`);

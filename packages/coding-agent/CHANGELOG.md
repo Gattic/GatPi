@@ -14,6 +14,7 @@
 - Fixed concurrent manual compaction, failed-overflow retry state, extension-first local summaries, and exact `session_compact` entry identity.
 - Fixed `compaction.enabled: false` being bypassed by `before_model_call` compaction requests.
 - Fixed entering fullscreen mode invalidating the mounted component tree twice.
+- Fixed rebuilding Pi from source breaking sessions that were running: the bundle no longer deletes the previous build's chunks, which a session imports on demand (for example when it first uses a provider), until 14 days after they were replaced.
 - Fixed fullscreen bash-block copy actions to use Pi's platform clipboard backend instead of reporting success immediately after an OSC 52 write.
 
 ## [1.11.0] - 2026-12-21
